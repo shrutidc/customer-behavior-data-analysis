@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.DS_Store
+.ipynb_checkpoints/
+
+# The source workbook and the built database are both regenerable, and both are
+# too big to belong in git (44 MB and 53 MB).
+data/raw/online_retail_II.zip
+data/raw/online_retail_II.xlsx
+data/retail.duckdb
+
+# data/raw/online_retail_II.parquet IS committed (6.9 MB). It is the deploy
+# artefact: the dashboard rebuilds every table from it in ~0.7s, so a hosted
+# app needs no download step and no database binary in the repo.
