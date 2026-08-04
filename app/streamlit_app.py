@@ -22,42 +22,86 @@ import streamlit as st
 # `src` is not importable without this.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src.config import RAW_PARQUET  # noqa: E402
 from src.pipeline import build  # noqa: E402
+from src.sources import DEFAULT_SOURCE, SOURCES  # noqa: E402
 
 st.set_page_config(page_title="Customer Behavior Analysis", layout="wide")
 
-# Match the pinned Streamlit theme in .streamlit/config.toml. Set here rather
-# than per-figure so a new chart cannot be added in the wrong palette.
+# --- Theme ------------------------------------------------------------------
+# One palette for every chart on every tab, anchored on the primaryColor in
+# .streamlit/config.toml so the charts and the Streamlit chrome agree.
+#
+# Set through px.defaults rather than per figure. That is the whole point: a
+# chart added later inherits the palette automatically and *cannot* be off
+# theme, which is how the previous version drifted into a Pastel treemap next
+# to a red/blue bar chart next to a "Blues" heatmap.
+
+PRIMARY = "#2563eb"
+
+# Categorical: distinct in hue and in lightness, so the series stay separable
+# in greyscale and for the most common colour-vision deficiencies.
+CATEGORICAL = [
+    PRIMARY,    # blue
+    "#0d9488",  # teal
+    "#f59e0b",  # amber
+    "#e11d48",  # rose
+    "#7c3aed",  # violet
+    "#65a30d",  # lime
+    "#64748b",  # slate
+]
+
+# Sequential: a single-hue ramp to PRIMARY, for heatmaps and any
+# magnitude-encoded colour.
+SEQUENTIAL = [
+    "#f8fafc", "#e0ecfe", "#c7dcfd", "#9dc3fb",
+    "#6ea6f8", "#4285f0", PRIMARY, "#1d4ed8",
+]
+
 px.defaults.template = "plotly_white"
+px.defaults.color_discrete_sequence = CATEGORICAL
+px.defaults.color_continuous_scale = SEQUENTIAL
 
 
 @st.cache_resource
-def get_connection():
+def get_connection(source_name: str):
     """Build the analysis tables in memory from the committed parquet (~0.7s).
 
-    Deliberately not opening data/retail.duckdb. Two reasons: DuckDB allows a
+    Deliberately not opening the on-disk database. Two reasons: DuckDB allows a
     single writer, so holding that file would block `make pipeline` while the
-    dashboard is running; and deploying needs only the 6.9 MB parquet in the
-    repo rather than a 53 MB database binary. Same SQL either way -- this calls
-    the pipeline's own build().
+    dashboard is running; and deploying needs only the small parquet in the repo
+    rather than a database binary. Same SQL either way -- this calls the
+    pipeline's own build(), so the dashboard cannot drift from the pipeline.
+
+    Cached per source, so switching datasets rebuilds once and then stays warm.
     """
-    if not RAW_PARQUET.exists():
-        st.error(f"No data at {RAW_PARQUET}. Run `make data` first.")
+    source = SOURCES[source_name]
+    if not source.parquet.exists():
+        st.error(f"No data for {source.label}. Run `make pipeline-all` first.")
         st.stop()
     con = duckdb.connect(":memory:")
-    con.execute(f"CREATE VIEW raw AS SELECT * FROM read_parquet('{RAW_PARQUET}')")
+    con.execute(f"CREATE VIEW raw AS SELECT * FROM read_parquet('{source.parquet}')")
     build(con)
     return con
 
 
 @st.cache_data
-def q(sql: str) -> pd.DataFrame:
-    return get_connection().execute(sql).df()
+def q(sql: str, source_name: str) -> pd.DataFrame:
+    return get_connection(source_name).execute(sql).df()
 
 
 st.title("Customer Behavior Analysis")
-st.caption("Online Retail II · Dec 2009 – Dec 2011 · built with DuckDB + Streamlit")
+
+# Two datasets, one pipeline. Switching here re-runs the identical SQL over a
+# completely different business -- which is the point of the comparison.
+source_name = st.selectbox(
+    "Dataset",
+    options=list(SOURCES),
+    index=list(SOURCES).index(DEFAULT_SOURCE),
+    format_func=lambda n: SOURCES[n].label,
+)
+SOURCE = SOURCES[source_name]
+CCY = SOURCE.currency
+st.caption(f"{SOURCE.label} · built with DuckDB + Streamlit")
 
 overview, rfm_tab, cohort_tab, quality_tab = st.tabs(
     ["Overview", "RFM Segments", "Cohort Retention", "Data Quality"]
@@ -73,13 +117,13 @@ with overview:
             sum(revenue) / count(DISTINCT invoice) AS aov,
             count(DISTINCT invoice) * 1.0 / count(DISTINCT customer_id) AS orders_per_customer
         FROM transactions
-    """).iloc[0]
+    """, source_name).iloc[0]
 
     c1, c2, c3, c4, c5 = st.columns(5)
     c1.metric("Customers", f"{kpi.customers:,.0f}")
     c2.metric("Orders", f"{kpi.orders:,.0f}")
-    c3.metric("Revenue", f"£{kpi.revenue / 1e6:,.1f}M")   # full figure truncates in a 5-column row
-    c4.metric("Avg order value", f"£{kpi.aov:,.2f}")
+    c3.metric("Revenue", f"{CCY}{kpi.revenue / 1e6:,.1f}M")   # full figure truncates in a 5-column row
+    c4.metric("Avg order value", f"{CCY}{kpi.aov:,.2f}")
     c5.metric("Orders / customer", f"{kpi.orders_per_customer:,.2f}")
 
     monthly = q("""
@@ -88,7 +132,7 @@ with overview:
                count(DISTINCT invoice) AS orders,
                count(DISTINCT customer_id) AS active_customers
         FROM transactions GROUP BY month ORDER BY month
-    """)
+    """, source_name)
     st.plotly_chart(
         px.line(monthly, x="month", y="revenue", markers=True, title="Monthly revenue"),
         width="stretch",
@@ -107,7 +151,7 @@ with overview:
                         THEN t.revenue ELSE 0 END) AS returning_customers
         FROM transactions t JOIN first_purchase f USING (customer_id)
         GROUP BY month ORDER BY month
-    """)
+    """, source_name)
     left.plotly_chart(
         px.area(
             split.melt(id_vars="month", var_name="source", value_name="revenue"),
@@ -117,14 +161,14 @@ with overview:
         width="stretch",
     )
 
-    countries = q("""
-        SELECT country, sum(revenue) AS revenue, count(DISTINCT customer_id) AS customers
-        FROM transactions GROUP BY country
+    regions = q("""
+        SELECT region, sum(revenue) AS revenue, count(DISTINCT customer_id) AS customers
+        FROM transactions GROUP BY region
         HAVING count(DISTINCT customer_id) >= 5
         ORDER BY revenue DESC LIMIT 10
-    """)
+    """, source_name)
     right.plotly_chart(
-        px.bar(countries, x="revenue", y="country", orientation="h",
+        px.bar(regions, x="revenue", y="region", orientation="h",
                title="Top markets by revenue")
         .update_yaxes(categoryorder="total ascending"),
         width="stretch",
@@ -138,13 +182,13 @@ with overview:
                    round(sum(revenue), 2) AS revenue
             FROM transactions GROUP BY stock_code
             ORDER BY revenue DESC LIMIT 20
-        """),
+        """, source_name),
         width="stretch", hide_index=True,
     )
 
 # --- RFM --------------------------------------------------------------------
 with rfm_tab:
-    segments = q("SELECT * FROM rfm_segments")
+    segments = q("SELECT * FROM rfm_segments", source_name)
 
     st.markdown(
         "Customers scored 1–5 on **R**ecency, **F**requency and **M**onetary value "
@@ -160,7 +204,6 @@ with rfm_tab:
         # lost -- the colourbar it needed was the least readable part anyway.
         px.treemap(segments, path=["segment"], values="customers",
                    color="segment",
-                   color_discrete_sequence=px.colors.qualitative.Pastel,
                    custom_data=["pct_customers", "avg_customer_value", "revenue"],
                    title="Segment size (share of customers)")
         .update_traces(
@@ -169,8 +212,8 @@ with rfm_tab:
             hovertemplate=(
                 "<b>%{label}</b><br>"
                 "%{value:,} customers (%{customdata[0]:.1f}%)<br>"
-                "Avg value £%{customdata[1]:,.0f}<br>"
-                "Revenue £%{customdata[2]:,.0f}"
+                "Avg value " + CCY + "%{customdata[1]:,.0f}<br>"
+                "Revenue " + CCY + "%{customdata[2]:,.0f}"
                 "<extra></extra>"
             ),
         )
@@ -199,13 +242,13 @@ with rfm_tab:
                     ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)
                   / sum(revenue) OVER (), 2) AS pct_revenue
         FROM customer_revenue
-    """)
+    """, source_name)
     fig = px.line(pareto, x="pct_customers", y="pct_revenue",
                   title="Cumulative revenue by customer percentile",
                   labels={"pct_customers": "% of customers (highest spend first)",
                           "pct_revenue": "% of revenue"})
     fig.add_shape(type="line", x0=0, y0=0, x1=100, y1=100,
-                  line=dict(dash="dot", color="gray"))
+                  line=dict(dash="dot", color="#94a3b8"))
     st.plotly_chart(fig, width="stretch")
 
     st.subheader("Customer explorer")
@@ -216,10 +259,10 @@ with rfm_tab:
         where = f"WHERE segment IN ({names})"
     st.dataframe(
         q(f"""
-            SELECT customer_id, country, segment, rfm_cell, recency_days,
+            SELECT customer_id, region, segment, rfm_cell, recency_days,
                    frequency, monetary, avg_order_value
             FROM rfm {where} ORDER BY monetary DESC LIMIT 500
-        """),
+        """, source_name),
         width="stretch", hide_index=True,
     )
 
@@ -231,19 +274,18 @@ with cohort_tab:
         "are periods the data doesn't cover yet, not zero retention."
     )
 
-    cohort = q("SELECT * FROM cohort_retention")
+    cohort = q("SELECT * FROM cohort_retention", source_name)
     pivot = cohort.pivot(index="cohort_month", columns="period_number", values="retention_pct")
     pivot.index = pd.to_datetime(pivot.index).strftime("%Y-%m")
 
     st.plotly_chart(
-        px.imshow(pivot, text_auto=".0f", aspect="auto", color_continuous_scale="Blues",
-                  labels=dict(x="Months since first purchase", y="Cohort", color="% retained"),
+        px.imshow(pivot, text_auto=".0f", aspect="auto",                   labels=dict(x="Months since first purchase", y="Cohort", color="% retained"),
                   title="Cohort retention (%)"),
         width="stretch",
     )
 
     left, right = st.columns(2)
-    curve = q("SELECT * FROM retention_curve")
+    curve = q("SELECT * FROM retention_curve", source_name)
     left.plotly_chart(
         px.line(curve, x="period_number", y="retention_pct", markers=True,
                 title="Average retention curve (cohort-size weighted)",
@@ -264,7 +306,7 @@ with quality_tab:
         "Steps are counted independently, so they don't sum to the total dropped "
         "— a cancellation is also a negative quantity."
     )
-    st.dataframe(q("SELECT * FROM quality_report"), width="stretch", hide_index=True)
+    st.dataframe(q("SELECT * FROM quality_report", source_name), width="stretch", hide_index=True)
     st.markdown("Full write-up: `reports/02_data_quality.md`. Rules: `sql/01_clean.sql`.")
 
     st.subheader("Returns kept for analysis")
@@ -274,6 +316,6 @@ with quality_tab:
                    count(DISTINCT invoice) AS return_invoices,
                    round(sum(revenue), 2) AS returned_value
             FROM returns GROUP BY month ORDER BY month
-        """),
+        """, source_name),
         width="stretch", hide_index=True,
     )

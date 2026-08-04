@@ -18,30 +18,32 @@ CREATE TABLE raw (
     quantity     INTEGER,
     invoice_date TIMESTAMP,
     price        DOUBLE,
-    customer_id  BIGINT,
-    country      VARCHAR
+    customer_id  VARCHAR,
+    region       VARCHAR,
+    is_cancellation BOOLEAN,
+    is_product      BOOLEAN
 );
 INSERT INTO raw VALUES
     -- customer 17850 buys 85123A, then cancels it below -> must be voided
-    ('536365', '85123A', ' WHITE HANGING HEART ', 6, '2010-12-01 08:26:00', 2.55, 17850, 'UK'),
+    ('536365', '85123A', ' WHITE HANGING HEART ', 6, '2010-12-01 08:26:00', 2.55, '17850', 'UK', False, True),
     -- survives; leading/trailing spaces must be trimmed
-    ('536365', '71053',  ' WHITE METAL LANTERN ', 6, '2010-12-01 08:26:00', 3.39, 17850, 'UK'),
+    ('536365', '71053',  ' WHITE METAL LANTERN ', 6, '2010-12-01 08:26:00', 3.39, '17850', 'UK', False, True),
     -- survives: same SKU and quantity as the cancellation, different customer
-    ('536366', '85123A', 'WHITE HANGING HEART',   6, '2010-12-02 09:00:00', 2.55, 17851, 'UK'),
+    ('536366', '85123A', 'WHITE HANGING HEART',   6, '2010-12-02 09:00:00', 2.55, '17851', 'UK', False, True),
     -- exact duplicate of the 71053 line
-    ('536365', '71053',  ' WHITE METAL LANTERN ', 6, '2010-12-01 08:26:00', 3.39, 17850, 'UK'),
+    ('536365', '71053',  ' WHITE METAL LANTERN ', 6, '2010-12-01 08:26:00', 3.39, '17850', 'UK', False, True),
     -- no customer_id
-    ('536367', '22633',  'HAND WARMER UNION JACK',3, '2010-12-03 09:00:00', 1.85, NULL,  'UK'),
+    ('536367', '22633',  'HAND WARMER UNION JACK',3, '2010-12-03 09:00:00', 1.85, NULL, 'UK', False, True),
     -- cancellation of the first row
-    ('C536368','85123A', 'WHITE HANGING HEART',  -6, '2010-12-04 09:00:00', 2.55, 17850, 'UK'),
+    ('C536368','85123A', 'WHITE HANGING HEART',  -6, '2010-12-04 09:00:00', 2.55, '17850', 'UK', True, True),
     -- non-product stock codes
-    ('536369', 'POST',   'POSTAGE',               1, '2010-12-05 09:00:00', 18.0, 17852, 'France'),
-    ('536370', 'BANK CHARGES', 'Bank Charges',    1, '2010-12-05 09:00:00', 15.0, 17853, 'UK'),
-    ('536371', 'gift_0001_20', 'Gift Voucher',    1, '2010-12-05 09:00:00', 20.0, 17854, 'UK'),
+    ('536369', 'POST',   'POSTAGE',               1, '2010-12-05 09:00:00', 18.0, '17852', 'France', False, False),
+    ('536370', 'BANK CHARGES', 'Bank Charges',    1, '2010-12-05 09:00:00', 15.0, '17853', 'UK', False, False),
+    ('536371', 'gift_0001_20', 'Gift Voucher',    1, '2010-12-05 09:00:00', 20.0, '17854', 'UK', False, False),
     -- negative quantity that is NOT a cancellation (manual write-off)
-    ('536372', '22633',  'HAND WARMER UNION JACK',-2,'2010-12-06 09:00:00', 1.85, 17855, 'UK'),
+    ('536372', '22633',  'HAND WARMER UNION JACK',-2,'2010-12-06 09:00:00', 1.85, '17855', 'UK', False, True),
     -- zero price giveaway
-    ('536373', '22633',  'HAND WARMER UNION JACK', 5,'2010-12-07 09:00:00', 0.0,  17856, 'UK');
+    ('536373', '22633',  'HAND WARMER UNION JACK', 5,'2010-12-07 09:00:00', 0.0,  '17856', 'UK', False, True);
 """
 
 
@@ -67,14 +69,14 @@ def test_voids_sales_matched_by_a_later_cancellation(con):
     by ~4.3% on the real dataset.
     """
     assert con.execute(
-        "SELECT count(*) FROM transactions WHERE customer_id = 17850 AND stock_code = '85123A'"
+        "SELECT count(*) FROM transactions WHERE customer_id = '17850' AND stock_code = '85123A'"
     ).fetchone()[0] == 0
 
 
 def test_does_not_void_unrelated_sales(con):
     """The cancellation must not take out a different customer's identical SKU."""
     assert con.execute(
-        "SELECT count(*) FROM transactions WHERE customer_id = 17851"
+        "SELECT count(*) FROM transactions WHERE customer_id = '17851'"
     ).fetchone()[0] == 1
 
 

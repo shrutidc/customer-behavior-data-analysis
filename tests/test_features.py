@@ -18,7 +18,7 @@ def make_transactions(con, rows):
         CREATE TABLE transactions (
             invoice VARCHAR, stock_code VARCHAR, description VARCHAR,
             quantity INTEGER, invoice_date TIMESTAMP, price DOUBLE,
-            customer_id BIGINT, country VARCHAR, revenue DOUBLE
+            customer_id BIGINT, region VARCHAR, revenue DOUBLE
         )
     """)
     for i, (cust, date, revenue) in enumerate(rows):
@@ -117,7 +117,7 @@ def test_one_row_per_customer(rfm_con):
 
 
 def test_customer_ordering_from_two_countries_stays_one_row():
-    """Grouping by (customer_id, country) splits such a customer into two rows
+    """Grouping by (customer_id, region) splits such a customer into two rows
     with half their spend each -- customer 12417 landed in both 'Champions' and
     'Hibernating'. One customer must be exactly one row, scored on total spend.
     """
@@ -126,7 +126,7 @@ def test_customer_ordering_from_two_countries_stays_one_row():
         CREATE TABLE transactions (
             invoice VARCHAR, stock_code VARCHAR, description VARCHAR,
             quantity INTEGER, invoice_date TIMESTAMP, price DOUBLE,
-            customer_id BIGINT, country VARCHAR, revenue DOUBLE
+            customer_id BIGINT, region VARCHAR, revenue DOUBLE
         )
     """)
     # One customer, two orders, two countries. Plus a second customer so NTILE
@@ -139,12 +139,12 @@ def test_customer_ordering_from_two_countries_stays_one_row():
     """)
     run_sql_file(con, "03_rfm.sql")
 
-    rows, monetary, country = con.execute(
-        "SELECT count(*), sum(monetary), any_value(country) FROM rfm WHERE customer_id = 1"
+    rows, monetary, region = con.execute(
+        "SELECT count(*), sum(monetary), any_value(region) FROM rfm WHERE customer_id = 1"
     ).fetchone()
     assert rows == 1
     assert monetary == pytest.approx(200.0)   # full spend, not split
-    assert country == "Belgium"               # country of the most recent order
+    assert region == "Belgium"               # region of the most recent order
     con.close()
 
 

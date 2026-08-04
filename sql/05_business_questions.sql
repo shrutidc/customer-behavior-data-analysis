@@ -78,18 +78,18 @@ ORDER BY customer_rank
 LIMIT 1;
 
 
--- Q4. Which countries are worth attention outside the home market? Ranked by
+-- Q4. Which markets are worth attention outside the home market? Ranked by
 --     revenue with average order value, so small-but-valuable markets surface.
 SELECT
-    country,
+    region,
     count(DISTINCT customer_id)                      AS customers,
     count(DISTINCT invoice)                          AS orders,
     round(sum(revenue), 2)                           AS revenue,
     round(sum(revenue) / count(DISTINCT invoice), 2) AS avg_order_value,
     round(sum(revenue) / count(DISTINCT customer_id), 2) AS revenue_per_customer
 FROM transactions
-GROUP BY country
-HAVING count(DISTINCT customer_id) >= 5   -- drop one-customer countries; the ratios are meaningless
+GROUP BY region
+HAVING count(DISTINCT customer_id) >= 5   -- drop one-customer markets; the ratios are meaningless
 ORDER BY revenue DESC;
 
 
@@ -163,30 +163,30 @@ FROM baskets;
 
 -- Q8. Top 3 products in each of the largest markets. RANK inside a partition,
 --     filtered with QUALIFY so no extra subquery is needed.
-WITH top_countries AS (
-    SELECT country
+WITH top_regions AS (
+    SELECT region
     FROM transactions
-    GROUP BY country
+    GROUP BY region
     ORDER BY sum(revenue) DESC
     LIMIT 6
 ),
-country_product AS (
+region_product AS (
     SELECT
-        t.country,
+        t.region,
         mode(t.description)      AS description,
         sum(t.revenue)           AS revenue
     FROM transactions t
-    JOIN top_countries c USING (country)
-    GROUP BY t.country, t.stock_code
+    JOIN top_regions c USING (region)
+    GROUP BY t.region, t.stock_code
 )
 SELECT
-    country,
+    region,
     description,
     round(revenue, 2) AS revenue,
-    RANK() OVER (PARTITION BY country ORDER BY revenue DESC) AS rank_in_country
-FROM country_product
-QUALIFY rank_in_country <= 3
-ORDER BY country, rank_in_country;
+    RANK() OVER (PARTITION BY region ORDER BY revenue DESC) AS rank_in_region
+FROM region_product
+QUALIFY rank_in_region <= 3
+ORDER BY region, rank_in_region;
 
 
 -- Q9. Which products get returned most, relative to how much they sell? Raw

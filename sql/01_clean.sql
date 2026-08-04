@@ -5,6 +5,12 @@
 
 -- Typed + trimmed passthrough. No rows dropped yet; every downstream step and
 -- the quality funnel both read from here so the casts are defined exactly once.
+--
+-- `is_cancellation` and `is_product` arrive already decided, from the source
+-- adapter in src/sources.py. They are the only judgements that cannot be shared
+-- across datasets -- Online Retail marks a cancellation with a 'C' invoice
+-- prefix, Olist with an order_status -- so they are settled per source and
+-- everything below this line is common to both.
 CREATE OR REPLACE VIEW typed AS
 SELECT
     CAST(invoice      AS VARCHAR)   AS invoice,
@@ -13,16 +19,10 @@ SELECT
     CAST(quantity     AS INTEGER)   AS quantity,
     CAST(invoice_date AS TIMESTAMP) AS invoice_date,
     CAST(price        AS DOUBLE)    AS price,
-    CAST(customer_id  AS BIGINT)    AS customer_id,
-    CAST(country      AS VARCHAR)   AS country,
-    -- Cancellations are recorded as a separate invoice prefixed with 'C',
-    -- carrying negative quantity.
-    starts_with(CAST(invoice AS VARCHAR), 'C') AS is_cancellation,
-    -- Product SKUs are 5 digits with an optional letter suffix (e.g. 85123A).
-    -- Everything else is postage, bank charges, samples, gift vouchers, manual
-    -- adjustments or test rows. Regex beats an enumerated blocklist here: the
-    -- list drifts, the format doesn't.
-    regexp_matches(CAST(stock_code AS VARCHAR), '^[0-9]{5}') AS is_product
+    CAST(customer_id  AS VARCHAR)   AS customer_id,
+    CAST(region       AS VARCHAR)   AS region,
+    CAST(is_cancellation AS BOOLEAN) AS is_cancellation,
+    CAST(is_product      AS BOOLEAN) AS is_product
 FROM raw;
 
 CREATE OR REPLACE VIEW deduped AS SELECT DISTINCT * FROM typed;
@@ -55,7 +55,7 @@ SELECT
     c.invoice_date,
     c.price,
     c.customer_id,
-    c.country,
+    c.region,
     c.quantity * c.price AS revenue,   -- negative by construction
     EXISTS (
         SELECT 1 FROM valid_sales s
@@ -78,7 +78,7 @@ SELECT
     invoice_date,
     price,
     customer_id,
-    country,
+    region,
     quantity * price AS revenue
 FROM valid_sales s
 -- Void sales that were later cancelled. The source has no key linking a 'C'

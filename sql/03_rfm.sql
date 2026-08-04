@@ -17,12 +17,12 @@ WITH cutoff AS (
 base AS (
     SELECT
         customer_id,
-        -- Group by customer only. 11 customers order from more than one country,
-        -- and grouping by (customer_id, country) splits them into two rows with
+        -- Group by customer only. 11 customers order from more than one region,
+        -- and grouping by (customer_id, region) splits them into two rows with
         -- half their spend each -- customer 12417 landed in both 'Champions'
         -- and 'Hibernating'. Country is reported from the most recent order so
         -- one customer is always exactly one row.
-        arg_max(country, invoice_date)                       AS country,
+        arg_max(region, invoice_date)                       AS region,
         date_diff('day', max(invoice_date), (SELECT as_of FROM cutoff)) AS recency_days,
         count(DISTINCT invoice)                              AS frequency,
         round(sum(revenue), 2)                               AS monetary,
