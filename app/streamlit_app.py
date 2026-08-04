@@ -1,7 +1,8 @@
-"""Streamlit dashboard over data/retail.duckdb.
+"""Streamlit dashboard.
 
-Opens the database read-only. The modelling -- cleaning rules, RFM scoring,
-cohort construction -- all happens in sql/ and is read here as finished tables;
+Builds its own in-memory database from the committed parquet at startup (see
+get_connection). The modelling -- cleaning rules, RFM scoring, cohort
+construction -- all happens in sql/ and is read here as finished tables;
 the queries written inline below are presentation aggregates (monthly totals,
 top-N lists) that exist only to feed a chart. The rule: nothing here should
 define a business metric that sql/ doesn't already define.
@@ -24,7 +25,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src.config import RAW_PARQUET  # noqa: E402
 from src.pipeline import build  # noqa: E402
 
-st.set_page_config(page_title="Customer Behavior Analysis", page_icon="🛒", layout="wide")
+st.set_page_config(page_title="Customer Behavior Analysis", layout="wide")
+
+# Match the pinned Streamlit theme in .streamlit/config.toml. Set here rather
+# than per-figure so a new chart cannot be added in the wrong palette.
+px.defaults.template = "plotly_white"
 
 
 @st.cache_resource
@@ -51,7 +56,7 @@ def q(sql: str) -> pd.DataFrame:
     return get_connection().execute(sql).df()
 
 
-st.title("🛒 Customer Behavior Analysis")
+st.title("Customer Behavior Analysis")
 st.caption("Online Retail II · Dec 2009 – Dec 2011 · built with DuckDB + Streamlit")
 
 overview, rfm_tab, cohort_tab, quality_tab = st.tabs(
@@ -241,7 +246,7 @@ with quality_tab:
         "— a cancellation is also a negative quantity."
     )
     st.dataframe(q("SELECT * FROM quality_report"), width="stretch", hide_index=True)
-    st.markdown("Full write-up: `reports/data_quality.md`. Rules: `sql/01_clean.sql`.")
+    st.markdown("Full write-up: `reports/02_data_quality.md`. Rules: `sql/01_clean.sql`.")
 
     st.subheader("Returns kept for analysis")
     st.dataframe(

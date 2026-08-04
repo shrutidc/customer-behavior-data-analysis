@@ -1,0 +1,14 @@
+# Pin the theme so the dashboard looks the same for everyone.
+#
+# Without this, Streamlit follows each viewer's OS light/dark setting while the
+# Plotly charts keep their own template -- so half the audience sees dark chrome
+# wrapped around light charts. Fixing both here (and px.defaults.template in
+# app/streamlit_app.py) means one intended appearance instead of two accidental
+# ones. Switch base to "dark" and the template to "plotly_dark" to invert it.
+
+[theme]
+base = "light"
+primaryColor = "#2563eb"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f1f5f9"
+textColor = "#0f172a"
