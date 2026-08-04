@@ -56,6 +56,15 @@ def to_parquet() -> None:
 
 
 def main() -> None:
+    """Ensure the parquet exists; do nothing if it already does.
+
+    Guarding on the parquet rather than on the xlsx matters for anyone cloning
+    the repo: the parquet is committed, so they already have everything the
+    pipeline reads. Guarding inside download() alone would still fetch and
+    unzip 44 MB to produce a workbook nothing goes on to open.
+    """
+    if RAW_PARQUET.exists():
+        return
     download()
     to_parquet()
 
