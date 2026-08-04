@@ -1,6 +1,9 @@
 PY := .venv/bin/python
 
-.PHONY: setup data pipeline test app all clean
+# Every target here shares a name with a directory (sql/, data/, app/, tests/).
+# Without .PHONY, make sees the directory, decides the target is up to date and
+# silently does nothing -- which is exactly what `make sql` did.
+.PHONY: setup data pipeline test sql app all clean
 
 all: pipeline test          ## build the database and verify it
 
