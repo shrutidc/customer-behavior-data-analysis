@@ -1,7 +1,7 @@
 # Defects
 
-Five bugs found while building this project. Four of the five produced output
-that looked entirely reasonable — which is the reason this document exists.
+Six bugs found while building this project. Five of the six produced output that
+looked entirely reasonable — which is the reason this document exists.
 
 Every one is now covered by a test, and each test was checked to **fail against
 the old code** before being kept. A regression test that passes both before and
@@ -54,7 +54,7 @@ numerator containing items its denominator had deliberately excluded.
 MEDIUM CERAMIC TOP STORAGE JAR: 74,494 units returned against 3,412 sold —
 **2,183%**.
 
-This is the most instructive bug of the five. The fix for defect 1 was correct
+This is the most instructive bug of the six. The fix for defect 1 was correct
 in isolation and still broke a different, previously-correct metric, because the
 two shared an assumption that was no longer true.
 
@@ -130,10 +130,45 @@ pipeline went from a multi-minute download to **2 seconds**.
 
 ---
 
+## 6. The segmentation was non-deterministic
+
+**Symptom** — none, unless you ran it twice.
+
+`sql/03_rfm.sql` scored each axis with `NTILE(5)`. NTILE guarantees five
+equal-sized buckets, so where many customers share a value it splits that tied
+group across a boundary and decides which rows go where by whatever order the
+engine produced. Most customers here have one or two orders, so the ties are
+enormous.
+
+Running the identical query on identical data four times:
+
+| Segment | run 1 | run 2 | run 3 | run 4 |
+|---|---:|---:|---:|---:|
+| Champions | 1,530 | 1,536 | 1,438 | 1,450 |
+| New / Promising | 312 | 313 | 451 | 510 |
+| Cannot Lose Them | 326 | 290 | 309 | 423 |
+| At Risk | 408 | 418 | 442 | 511 |
+
+Every published segment figure was one roll of the dice, and `New / Promising`
+varied by 63% between runs. Worse, two customers with **identical** recency,
+frequency and spend could score (4,4,4) and (3,3,3) — landing in different
+segments for no reason at all.
+
+**Found by** reading segment counts off the dashboard treemap and noticing they
+disagreed with the numbers in these reports. Both were "correct"; they were just
+different runs.
+
+**Fix** — score with `cume_dist()` instead, which gives tied rows the same value
+by definition. Deterministic across runs, and equal behaviour now scores equally.
+Buckets are no longer equal-sized, which is the honest outcome. See
+[Methodology](03_methodology.md).
+
+---
+
 ## What generalises
 
 - **Plausible output is not correct output.** Only defect 2 announced itself; the
-  other four had to be gone looking for.
+  other five had to be gone looking for.
 - **A fix can break a metric it never touched.** Defect 1's fix silently
   invalidated the return rate. Invariant checks caught what unit tests did not.
 - **Check the grain.** `count(*) = count(DISTINCT id)` would have caught defect 3
@@ -142,3 +177,6 @@ pipeline went from a multi-minute download to **2 seconds**.
   were only reachable by running the published commands in a clean clone.
 - **A test that never failed proves nothing.** Each test here was run against the
   broken version first.
+- **Run it twice.** Defect 6 was invisible to every single-run check, including
+  a full test suite. Any query with ties and a bucketing function should be
+  suspected of non-determinism until proven otherwise.

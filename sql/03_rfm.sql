@@ -35,11 +35,30 @@ base AS (
 scored AS (
     SELECT
         *,
-        -- DESC on recency: the largest gap since last order lands in tile 1 (worst),
-        -- the smallest gap in tile 5 (best). Flipping this is the classic RFM bug.
-        NTILE(5) OVER (ORDER BY recency_days DESC) AS r_score,
-        NTILE(5) OVER (ORDER BY frequency ASC)     AS f_score,
-        NTILE(5) OVER (ORDER BY monetary ASC)      AS m_score
+        -- Scores come from cume_dist(), not NTILE(5).
+        --
+        -- NTILE forces exactly five equal-sized buckets, so when many customers
+        -- share a value it splits that tied group across a bucket boundary and
+        -- picks which rows go where by whatever order the engine produced. Most
+        -- customers here have 1-2 orders, so those ties are enormous: rerunning
+        -- the identical query moved 'New / Promising' between 312 and 510
+        -- customers, and two customers with identical R/F/M could land in
+        -- different segments.
+        --
+        -- cume_dist() gives tied rows the same value by definition, so equal
+        -- behaviour always scores equally and the result is reproducible. It
+        -- returns (0, 1], so ceil(x * 5) is always 1-5.
+        --
+        -- The trade-off: buckets are no longer equal-sized. If 30% of customers
+        -- have exactly one order they all score the same, and that bucket is
+        -- 30% wide. That is the honest answer -- the equal-sized version was
+        -- only equal because it broke ties at random.
+        --
+        -- DESC on recency: the largest gap since last order scores 1 (worst),
+        -- the smallest scores 5. Flipping this is the classic RFM bug.
+        CAST(ceil(cume_dist() OVER (ORDER BY recency_days DESC) * 5) AS INTEGER) AS r_score,
+        CAST(ceil(cume_dist() OVER (ORDER BY frequency     ASC)  * 5) AS INTEGER) AS f_score,
+        CAST(ceil(cume_dist() OVER (ORDER BY monetary      ASC)  * 5) AS INTEGER) AS m_score
     FROM base
 )
 SELECT

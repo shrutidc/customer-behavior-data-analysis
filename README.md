@@ -21,7 +21,7 @@ After cleaning: **767,349 transactions · 5,838 customers · 36,267 orders ·
 £16.3M revenue · £450 average order value.**
 
 - **The top 23.8% of customers generate 80% of revenue.** `Champions` alone are
-  26% of the base and **71% of revenue**.
+  27% of the base and **71% of revenue**.
 - **Retention plateaus rather than decays** — 22.9% at month 1, still ~20% at
   month 18. That is a wholesale reorder pattern, not consumer churn, so the leak
   is at first-to-second order, not across the lifetime.
@@ -44,7 +44,7 @@ Four short reports, each answering one question. Start with
 | 1 | [**Findings**](reports/01_findings.md) | What the data says, with numbers |
 | 2 | [**Data quality**](reports/02_data_quality.md) | Every cleaning rule, its cost, its limits |
 | 3 | [**Methodology**](reports/03_methodology.md) | How RFM and cohorts are built, and why |
-| 4 | [**Defects**](reports/04_defects.md) | Five bugs found during the build |
+| 4 | [**Defects**](reports/04_defects.md) | Six bugs found during the build |
 
 The exploratory work that produced the cleaning rules is in
 [`notebooks/01_exploration.ipynb`](notebooks/01_exploration.ipynb).
@@ -69,12 +69,12 @@ against which database — which is what lets `tests/` execute the exact same
 | `src/run_queries.py` | Execute the business questions and print results |
 | `sql/01_clean.sql` | Cleaning rules → `transactions`, `returns` |
 | `sql/02_quality.sql` | Rows and revenue removed by each rule → `quality_report` |
-| `sql/03_rfm.sql` | Quintile RFM scoring → `rfm`, `rfm_segments` |
+| `sql/03_rfm.sql` | Percentile RFM scoring → `rfm`, `rfm_segments` |
 | `sql/04_cohort.sql` | Monthly cohorts → `cohort_retention`, `retention_curve` |
 | `sql/05_business_questions.sql` | 12 analytical questions |
 | `notebooks/` | Exploratory analysis behind the cleaning rules |
 | `reports/` | Findings, data quality, methodology, defects |
-| `tests/` | 27 tests over the cleaning, RFM and cohort logic |
+| `tests/` | 29 tests over the cleaning, RFM and cohort logic |
 | `app/streamlit_app.py` | Dashboard: overview, RFM, cohorts, data quality |
 
 ---

@@ -148,14 +148,33 @@ with rfm_tab:
 
     st.markdown(
         "Customers scored 1–5 on **R**ecency, **F**requency and **M**onetary value "
-        "using quintiles, then grouped into segments."
+        "using percentiles, then grouped into segments."
     )
 
     left, right = st.columns(2)
     left.plotly_chart(
+        # Discrete colour per segment, not a continuous scale. With a continuous
+        # scale the implicit root tile takes its colour from the colour axis,
+        # which paints a near-black frame around the whole treemap and ignores
+        # root_color. Average customer value moves to the hover, so nothing is
+        # lost -- the colourbar it needed was the least readable part anyway.
         px.treemap(segments, path=["segment"], values="customers",
-                   color="avg_customer_value", color_continuous_scale="Blues",
-                   title="Segment size (colour = avg customer value)"),
+                   color="segment",
+                   color_discrete_sequence=px.colors.qualitative.Pastel,
+                   custom_data=["pct_customers", "avg_customer_value", "revenue"],
+                   title="Segment size (share of customers)")
+        .update_traces(
+            root_color="white",
+            texttemplate="<b>%{label}</b><br>%{value:,} customers",
+            hovertemplate=(
+                "<b>%{label}</b><br>"
+                "%{value:,} customers (%{customdata[0]:.1f}%)<br>"
+                "Avg value £%{customdata[1]:,.0f}<br>"
+                "Revenue £%{customdata[2]:,.0f}"
+                "<extra></extra>"
+            ),
+        )
+        .update_layout(showlegend=False),
         width="stretch",
     )
     right.plotly_chart(

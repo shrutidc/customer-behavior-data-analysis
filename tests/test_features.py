@@ -167,6 +167,54 @@ def test_every_customer_gets_a_segment(rfm_con):
     assert rfm_con.execute("SELECT count(*) FROM rfm WHERE segment IS NULL").fetchone()[0] == 0
 
 
+# --- determinism ------------------------------------------------------------
+
+# 40 customers over only 4 distinct frequency values, so most of them tie. NTILE
+# has to split those tied groups to make five equal buckets and picks the split
+# by row order; cume_dist gives ties the same score and is stable.
+TIED_ROWS = [
+    (c, f"2011-0{(c % 9) + 1}-01", 100.0 * ((c % 4) + 1))
+    for c in range(1, 41)
+]
+
+
+def build_rfm(rows):
+    con = duckdb.connect(":memory:")
+    make_transactions(con, rows)
+    run_sql_file(con, "03_rfm.sql")
+    out = con.execute(
+        "SELECT customer_id, r_score, f_score, m_score, segment FROM rfm ORDER BY customer_id"
+    ).fetchall()
+    con.close()
+    return out
+
+
+def test_scoring_is_reproducible():
+    """Identical input must give identical segments, every time.
+
+    NTILE(5) did not: rerunning the real pipeline moved 'New / Promising'
+    between 312 and 510 customers because tied rows landed in whichever bucket
+    the engine's row order put them in.
+    """
+    first = build_rfm(TIED_ROWS)
+    for _ in range(4):
+        assert build_rfm(TIED_ROWS) == first
+
+
+def test_customers_with_identical_behaviour_score_identically():
+    """Two customers with the same recency, frequency and spend must not end up
+    in different segments -- the failure mode that made the split arbitrary."""
+    rows = [
+        (1, "2011-06-01", 500.0),
+        (2, "2011-06-01", 500.0),   # identical to customer 1
+        (3, "2011-01-01", 100.0),
+        (4, "2011-03-01", 300.0),
+        (5, "2011-09-01", 900.0),
+    ]
+    scores = {c: (r, f, m, seg) for c, r, f, m, seg in build_rfm(rows)}
+    assert scores[1] == scores[2]
+
+
 def test_segment_rollup_shares_sum_to_100(rfm_con):
     pct_customers, pct_revenue = rfm_con.execute(
         "SELECT sum(pct_customers), sum(pct_revenue) FROM rfm_segments"

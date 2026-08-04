@@ -15,24 +15,29 @@ are voided rather than counted.
 ## 1. A quarter of the customers bring in seven-tenths of the revenue
 
 The top **23.8%** of customers by spend account for 80% of revenue. Splitting the
-base by RFM score sharpens it further — `Champions`, at a quarter of the
-customers, are **70% of revenue**.
+base by RFM score sharpens it further — `Champions`, at 27% of the customers,
+are **71% of revenue**.
 
 | Segment | Customers | % of customers | % of revenue | Avg orders | Days since last order |
 |---|---:|---:|---:|---:|---:|
-| Champions | 1,528 | 26.2% | 70.8% | 15.0 | 20 |
-| Loyal | 1,266 | 21.7% | 14.5% | 5.1 | 75 |
-| Cannot Lose Them | 293 | 5.0% | 5.6% | 8.4 | 335 |
-| Hibernating | 1,628 | 27.9% | 4.4% | 1.3 | 455 |
-| At Risk | 415 | 7.1% | 2.6% | 3.4 | 376 |
-| New / Promising | 301 | 5.2% | 0.8% | 1.2 | 33 |
-| Needs Attention | 407 | 7.0% | 1.3% | 1.4 | 108 |
+| Champions | 1,576 | 27.0% | 71.2% | 14.7 | 21 |
+| Loyal | 1,449 | 24.8% | 15.2% | 4.7 | 79 |
+| Cannot Lose Them | 444 | 7.6% | 6.7% | 6.9 | 351 |
+| At Risk | 755 | 12.9% | 3.6% | 2.3 | 400 |
+| Hibernating | 1,130 | 19.4% | 2.3% | 1.0 | 474 |
+| Needs Attention | 246 | 4.2% | 0.6% | 1.0 | 106 |
+| New / Promising | 238 | 4.1% | 0.5% | 1.0 | 31 |
 
-Read the two tail segments together. `Cannot Lose Them` and `At Risk` are 708
-customers — 12% of the base — carrying **8.2% of revenue**, and both have not
-ordered in roughly a year. That is the most concentrated recoverable value in
-the dataset, and unlike `Hibernating` (1,628 customers averaging 1.3 orders
-each, i.e. people who tried once) these are proven repeat buyers who stopped.
+Read the two lapsed segments together. `Cannot Lose Them` and `At Risk` are
+**1,199 customers — 20.5% of the base — carrying 10.3% of revenue**, and both
+have gone roughly a year without ordering. That is the most concentrated
+recoverable value in the dataset.
+
+The contrast with `Hibernating` is the point: those 1,130 customers average
+**exactly 1.0 orders**. They are people who tried once and never came back,
+worth 2.3% of revenue between them. The lapsed segments are proven repeat
+buyers — 2.3 and 6.9 orders on average — who stopped. Same effort, very
+different odds.
 
 ## 2. Retention does not decay — it plateaus
 
@@ -145,9 +150,10 @@ ranks both ways and reports the gap.
 
 1. **Fix first-to-second-order conversion.** The retention plateau says the
    lifetime is healthy once it starts. 27.6% of customers never start it.
-2. **Work the 708 lapsed repeat buyers** (`At Risk` + `Cannot Lose Them`) before
-   the 1,628 `Hibernating` one-time buyers. Same effort, 8.2% of revenue versus
-   4.4%, against people who have already demonstrated they reorder.
+2. **Work the 1,199 lapsed repeat buyers** (`At Risk` + `Cannot Lose Them`)
+   before the 1,130 `Hibernating` one-time buyers. Similar headcount, 10.3% of
+   revenue versus 2.3%, against people who have already demonstrated they
+   reorder.
 3. **Use the 57-day median** as the reactivation trigger rather than a round
    number like 90 days.
 4. **Plan capacity for a November peak**, not a December one.

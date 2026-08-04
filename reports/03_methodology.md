@@ -25,26 +25,63 @@ rows would rank a customer who places one enormous order above a customer who
 comes back every month — the opposite of what "frequency" is supposed to
 capture.
 
-### Scores are quintiles, not fixed thresholds
+### Scores are percentiles, not fixed thresholds
 
-Each axis is ranked into fifths with `NTILE(5)`, so a score of 5 means "top 20%
-of this customer base" rather than "crossed a number someone picked".
+Each axis is scored from the customer's percentile position, so a score of 5
+means "top 20% of this customer base" rather than "crossed a number someone
+picked".
 
-The alternative — `frequency > 10 = loyal` — has two problems. It bakes this
-dataset's scale into the logic, so the same SQL silently misclassifies everyone
-on a business with a different order cadence or currency. And it needs
-re-tuning every time the business grows. Quintiles are relative by
+The fixed-threshold alternative — `frequency > 10 = loyal` — has two problems.
+It bakes this dataset's scale into the logic, so the same SQL silently
+misclassifies everyone on a business with a different order cadence or currency.
+And it needs re-tuning every time the business grows. Percentiles are relative by
 construction, so the segmentation keeps meaning the same thing as the data
 changes.
 
-The cost is that quintiles always produce five roughly equal groups, even if the
-underlying behaviour has no real breaks in it. Segment *sizes* are therefore an
-artefact of the method; segment *revenue shares* are the informative part.
+### Why `cume_dist()` and not `NTILE(5)`
+
+`NTILE(5)` is the usual way to do this and it is wrong here.
+
+NTILE guarantees five **equal-sized** buckets. To do that when many customers
+share the same value, it has to split that tied group across a bucket boundary —
+and it chooses which rows go on which side by whatever order the query engine
+happened to produce. Most customers in this dataset have one or two orders, so
+those ties are enormous.
+
+The consequences were both real and both bad:
+
+- **Results were not reproducible.** Running the identical query on identical
+  data moved `New / Promising` between 312 and 510 customers, and `Champions`
+  between 1,438 and 1,536.
+- **Identical customers got different segments.** Two customers with the same
+  recency, frequency and spend could score (4,4,4) and (3,3,3).
+
+`cume_dist()` returns the same value for tied rows by definition, so equal
+behaviour always scores equally and the output is stable. It returns a value in
+(0, 1], so `ceil(cume_dist() * 5)` always lands in 1–5.
+
+```sql
+CAST(ceil(cume_dist() OVER (ORDER BY recency_days DESC) * 5) AS INTEGER) AS r_score
+```
+
+**The trade-off is that buckets are no longer equal-sized.** 19% of customers
+land in `Hibernating` and 27% in `Champions`, because the underlying tie
+structure says so. That is the honest answer — the equal-sized version was only
+equal because it was breaking ties at random.
+
+One visible consequence: `Hibernating`, `Needs Attention` and `New / Promising`
+now all average **exactly 1.0 orders**. Every single-order customer scores the
+same on frequency, so they separate cleanly on recency instead of being sprayed
+across neighbouring buckets. The segmentation reads better as a result.
+
+`test_scoring_is_reproducible` and
+`test_customers_with_identical_behaviour_score_identically` pin both properties.
+See [Defects](04_defects.md) §6.
 
 ### Recency is ranked descending
 
 ```sql
-NTILE(5) OVER (ORDER BY recency_days DESC) AS r_score
+CAST(ceil(cume_dist() OVER (ORDER BY recency_days DESC) * 5) AS INTEGER) AS r_score
 ```
 
 Recency is the one axis where a *smaller* number is better, so it sorts opposite
