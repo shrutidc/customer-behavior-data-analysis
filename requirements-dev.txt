@@ -1,0 +1,10 @@
+# Everything needed to develop, test and re-run the notebook -- but not to serve
+# the dashboard. `make setup` installs both files; the deployed app installs
+# only requirements.txt.
+
+-r requirements.txt
+
+openpyxl>=3.1        # reads the source .xlsx once, before it is cached as parquet
+pytest>=8.0
+matplotlib>=3.8      # notebooks/01_exploration.ipynb charts
+jupyter>=1.0         # re-running that notebook

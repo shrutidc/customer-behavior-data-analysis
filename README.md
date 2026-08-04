@@ -114,7 +114,7 @@ against which database — which is what lets `tests/` execute the exact same
 
 | | |
 |---|---|
-| `make setup` | Create `.venv`, install dependencies |
+| `make setup` | Create `.venv`, install dev dependencies |
 | `make pipeline` | Build the default source (2s from the committed parquet) |
 | `make pipeline-all` | Build every source |
 | `make compare` | Contrast the sources side by side |
@@ -133,9 +133,15 @@ The dashboard rebuilds every table from the parquet in memory at startup —
 **0.7 s** — by calling the pipeline's own `build()`, so a hosted app needs no
 download step, no build step and no database binary in git.
 
+**Live: https://shrutidc-customer-behavior.streamlit.app**
+
 Point Streamlit Cloud at `app/streamlit_app.py` on `main` and it runs as-is.
 The theme is pinned in `.streamlit/config.toml` so every viewer sees the same
 thing regardless of their OS light/dark setting.
+
+`requirements.txt` is only what the app imports at runtime; tests, the notebook
+and the `.xlsx` loader live in `requirements-dev.txt`, so the hosted container
+does not install Jupyter to serve a dashboard.
 
 Building in memory also means the dashboard never holds the database file, so
 `make pipeline` and `make app` can run at the same time. The on-disk

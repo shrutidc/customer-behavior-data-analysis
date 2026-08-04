@@ -7,10 +7,10 @@ PY := .venv/bin/python
 
 all: pipeline test          ## build the database and verify it
 
-setup:                      ## create .venv and install dependencies
+setup:                      ## create .venv and install dev dependencies
 	python3 -m venv .venv
 	$(PY) -m pip install --upgrade pip
-	$(PY) -m pip install -r requirements.txt
+	$(PY) -m pip install -r requirements-dev.txt
 
 pipeline:                   ## build the default source (Online Retail II)
 	$(PY) -m src.pipeline
