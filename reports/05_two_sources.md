@@ -32,12 +32,31 @@ carry 80% of revenue; Olist needs 45.1%. That is not Olist being healthier — i
 is the arithmetic of a base where almost everyone bought exactly once, so
 spend cannot concentrate in a loyal core because there is no loyal core.
 
-**The segmentation degrades honestly.** RFM produces seven segments for Online
-Retail and only **three** for Olist. With 97% of customers on exactly one order,
-the frequency axis has almost no variance left to score, so most segment rules
-never match. That is the correct output for this data, and a segmentation that
-still returned a full seven tiers would be inventing distinctions that are not
-there.
+**RFM degrades into a recency split, and its labels stop meaning anything.**
+Seven segments for Online Retail, **three** for Olist — and all three average
+one order:
+
+| Olist segment | Customers | Avg orders | Avg days since last order |
+|---|---:|---:|---:|
+| Champions | 38,084 | 1.04 | 97 |
+| Loyal | 19,005 | 1.04 | 227 |
+| Cannot Lose Them | 37,898 | 1.03 | 402 |
+
+Only 2,887 of 94,987 customers ever placed a second order, so the frequency
+axis has essentially no variance and the monetary axis tracks a single
+purchase. What survives is recency, and the three "segments" are just recent,
+middling and old.
+
+**This is the honest limit of the method, and it is worth stating plainly: on
+this dataset the segment names are wrong.** A customer with 1.04 orders is not
+a Champion, and `Cannot Lose Them` describes people who bought once, 13 months
+ago. The rules fire correctly; the vocabulary they were designed for assumes a
+repeat-purchase business that Olist is not.
+
+The useful conclusion is not "Olist has 38,084 Champions" — it is that RFM is
+the wrong instrument here. A marketplace with a 3% repeat rate should be
+measured on acquisition cost and first-order economics, not on loyalty tiers
+borrowed from retention analytics.
 
 **Retention analysis needs a business that has retention.** The cohort heatmap
 for Olist is a near-empty triangle. It is worth looking at precisely because it
