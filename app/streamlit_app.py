@@ -195,6 +195,24 @@ with rfm_tab:
         "using percentiles, then grouped into segments."
     )
 
+    # RFM's segment names assume a business people come back to. Where almost
+    # nobody does, frequency and monetary carry no signal, the scoring collapses
+    # to a recency split, and the labels actively mislead -- calling a customer
+    # with 1.04 orders a "Champion" is wrong. Detected from the data rather than
+    # hardcoded per source, so a third dataset gets the same guard for free.
+    if segments.avg_orders.max() < 1.5:
+        st.warning(
+            f"**These labels do not mean what they normally mean.** Every segment here "
+            f"averages ~{segments.avg_orders.mean():.1f} orders, so frequency and monetary "
+            "value carry almost no signal and the scoring has collapsed into a pure "
+            "recency split — recent, middling, old. A customer with one order is not a "
+            "*Champion*, and *Cannot Lose Them* here describes people who bought once, "
+            "over a year ago.\n\n"
+            "RFM is the wrong instrument for a business with this little repeat purchase. "
+            "It belongs on acquisition cost and first-order economics instead. "
+            "See `reports/05_two_sources.md`."
+        )
+
     left, right = st.columns(2)
     left.plotly_chart(
         # Discrete colour per segment, not a continuous scale. With a continuous
@@ -278,8 +296,21 @@ with cohort_tab:
     pivot = cohort.pivot(index="cohort_month", columns="period_number", values="retention_pct")
     pivot.index = pd.to_datetime(pivot.index).strftime("%Y-%m")
 
+    # A grid of zeros is a real result, but it reads as a broken chart unless it
+    # is named. Say what it means before the reader concludes the query failed.
+    after_first = cohort[cohort.period_number > 0].retention_pct
+    if len(after_first) and after_first.mean() < 5:
+        st.warning(
+            f"**Almost nobody comes back.** Retention after the first month averages "
+            f"{after_first.mean():.1f}%, so this grid is very nearly all zeros — that is "
+            "the finding, not a failed query. A marketplace people use once behaves "
+            "exactly like this, and it is worth seeing what a cohort table looks like "
+            "when there is genuinely nothing to retain."
+        )
+
     st.plotly_chart(
-        px.imshow(pivot, text_auto=".0f", aspect="auto",                   labels=dict(x="Months since first purchase", y="Cohort", color="% retained"),
+        px.imshow(pivot, text_auto=".0f", aspect="auto",
+                  labels=dict(x="Months since first purchase", y="Cohort", color="% retained"),
                   title="Cohort retention (%)"),
         width="stretch",
     )
